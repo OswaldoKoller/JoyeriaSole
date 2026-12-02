@@ -17,6 +17,8 @@ export function ConfigureAxesForm({ product, onClose }: { product: Product; onCl
   const configure = useConfigureAxes();
   const [axes, setAxes] = useState([{ attributeId: '', optionId: '' }]);
   const [error, setError] = useState('');
+  // La única variante del producto: recibe la combinación que se elija (puede tener historial).
+  const base = product.variants.length === 1 ? product.variants[0] : undefined;
   // Primero los atributos sugeridos como eje de variante (B2); cualquier lista puede usarse.
   const choices = sortBySuggestedUse(
     attributes.data?.data.filter(
@@ -56,6 +58,19 @@ export function ConfigureAxesForm({ product, onClose }: { product: Product; onCl
       <p className="text-sm text-stone-600">
         Selecciona los valores de la pieza ya registrada. Después podrás añadir otras combinaciones.
       </p>
+      {base && (
+        <p
+          id="axes-existing-piece"
+          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+        >
+          La pieza ya registrada ({base.sku}
+          {base.stockQuantity !== undefined
+            ? `, ${String(base.stockQuantity)} ${base.stockQuantity === 1 ? 'pieza' : 'piezas'} en stock`
+            : ''}
+          ) conserva su SKU, su stock y su historial, y queda con los valores que elijas aquí. Si
+          sus piezas son de distintas combinaciones, después repártelas con un ajuste de inventario.
+        </p>
+      )}
       {attributes.isPending && <p role="status">Cargando atributos…</p>}
       {choices.length === 0 && attributes.isSuccess && (
         <p className="text-sm text-amber-700">
