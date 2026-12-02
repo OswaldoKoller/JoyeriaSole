@@ -38,6 +38,12 @@ PRODUCTO: Anillo Solitario Circona  (categoría: Anillos; colección: Clásica)
 - Un producto sin diferencias (p. ej. un llavero único) tiene **una sola variante** sin ejes.
 - Qué atributos son ejes lo decide **cada producto** (`product_variant_axes`). La categoría solo
   **sugiere** atributos (`category_attributes`).
+- Un producto de una sola variante puede **pasar a tener variantes en cualquier momento**, aunque ya
+  tenga stock o historial (pedido del 2026-12-01): la pieza registrada recibe la combinación que se
+  elija (p. ej. «Talla 16») y conserva su SKU, su saldo y sus movimientos; ninguno se reescribe y los
+  comprobantes de venta y de cambio no cambian (guardan una copia del nombre y la variante). Si sus
+  piezas eran de varias combinaciones, se reparten después con ajustes. Los ejes se definen una sola
+  vez: con dos o más variantes ya no se cambian.
 - El cliente puede crear valores de atributos y asignar características a cada producto (P-15). No se registra gramaje ni se controla stock por peso; se usan variantes y características definidas (P-27).
 
 Diferencias por tipo de producto, sin columnas vacías:
