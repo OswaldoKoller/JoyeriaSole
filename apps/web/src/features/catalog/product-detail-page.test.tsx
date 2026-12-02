@@ -138,6 +138,22 @@ describe('ficha del producto (permisos)', () => {
     expect(screen.queryByRole('button', { name: `Eliminar ${NAME}` })).not.toBeInTheDocument();
   });
 
+  it('Configurar variantes avisa que la pieza registrada conserva su SKU, stock e historial', async () => {
+    mockApi({
+      permissions: ['catalog:read', 'catalog:manage', 'inventory:read'],
+      product: makeProduct({}, 4),
+    });
+    renderDetail();
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Configurar variantes de ${NAME}` }),
+    );
+    expect(
+      screen.getByText(
+        /La pieza ya registrada \(SKU-000001, 4 piezas en stock\) conserva su SKU, su stock y su historial/,
+      ),
+    ).toBeVisible();
+  });
+
   it('con catalog:delete aparece Eliminar y no las acciones de edición', async () => {
     mockApi({ permissions: ['catalog:read', 'catalog:delete'] });
     renderDetail();
