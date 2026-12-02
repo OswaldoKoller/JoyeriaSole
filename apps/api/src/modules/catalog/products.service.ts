@@ -847,9 +847,13 @@ export class ProductsService {
       const base = product.variants[0];
       if (!base) throw new BusinessRuleError('El producto debe tener una variante base');
       await tx.$queryRaw`SELECT id FROM product_variants WHERE id = ${base.id}::uuid FOR UPDATE`;
+      // La pieza ya registrada recibe la combinación elegida aunque tenga historial (pedido del
+      // 2026-12-01: antes se rechazaba y la tienda no podía agregar tallas a un producto con stock).
+      // Conserva su SKU, su saldo y sus movimientos: no se reescribe ninguno. Las ventas y los
+      // cambios guardan una copia del nombre y la variante, así que sus comprobantes no cambian.
+      // Si las piezas son de varias combinaciones, se reparten después con ajustes.
       const movements = await tx.inventoryMovement.count({ where: { variantId: base.id } });
-      if (movements > 0)
-        throw new BusinessRuleError('No se pueden cambiar ejes con historial de stock');
+      const balance = await tx.inventoryBalance.findUnique({ where: { variantId: base.id } });
       if (
         input.axes.some((axis) =>
           product.attributeValues.some((value) => value.attributeId === axis.attributeId),
@@ -884,7 +888,15 @@ export class ProductsService {
       const after = toResponse(updated);
       await recordAudit(
         tx,
-        { action: 'product.axes_configured', entityType: 'Product', entityId: productId, after },
+        {
+          action: 'product.axes_configured',
+          entityType: 'Product',
+          entityId: productId,
+          before: { variantId: base.id, sku: base.sku, label: base.label },
+          after,
+          // Qué traía la pieza al recibir su combinación (para reconstruir el antes y el después).
+          metadata: { movements, stock: balance?.quantity ?? 0 },
+        },
         request,
       );
       return after;
