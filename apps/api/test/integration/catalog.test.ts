@@ -277,6 +277,50 @@ describe('catálogo', () => {
       expect(reconfigure.statusCode).toBe(422);
     }, 60_000);
 
+    it('configura variantes en un producto con historial: la pieza conserva SKU, stock y movimientos', async () => {
+      const talla = await createAttributeWithOptions('talla', ['16', '18']);
+      const product = (await createProduct()).json().data;
+      const base = product.variants[0] as { id: string; sku: string; label: string };
+      // Historial real: carga inicial y un ajuste (como en la tienda, que dejó un ítem en cero).
+      await setStock(app.prisma, base.id, 5);
+      await setStock(app.prisma, base.id, 0);
+
+      const res = await app.inject({
+        method: 'POST',
+        url: `/api/v1/products/${product.id}/axes`,
+        headers: { cookie },
+        payload: { axes: [{ attributeId: talla.attributeId, optionId: talla.options[0] }] },
+      });
+      expect(res.statusCode).toBe(200);
+      const variant = res.json().data.variants[0] as { id: string; sku: string; label: string };
+      expect(variant).toMatchObject({ id: base.id, sku: base.sku, label: '16' });
+
+      // El saldo y los movimientos no se tocan.
+      const balance = await app.prisma.inventoryBalance.findUniqueOrThrow({
+        where: { variantId: base.id },
+      });
+      expect(balance.quantity).toBe(0);
+      expect(await app.prisma.inventoryMovement.count({ where: { variantId: base.id } })).toBe(2);
+
+      // La auditoría guarda cómo estaba la pieza y con qué historial recibió su combinación.
+      const audit = await app.prisma.auditLog.findFirstOrThrow({
+        where: { action: 'product.axes_configured', entityId: product.id },
+      });
+      expect(audit.before).toMatchObject({ variantId: base.id, sku: base.sku, label: base.label });
+      expect(audit.metadata).toEqual({ movements: 2, stock: 0 });
+
+      // Y ya se puede crear la otra talla, con su propio SKU.
+      const added = await app.inject({
+        method: 'POST',
+        url: `/api/v1/products/${product.id}/variants`,
+        headers: { cookie },
+        payload: { values: [{ attributeId: talla.attributeId, optionId: talla.options[1] }] },
+      });
+      expect(added.statusCode).toBe(201);
+      const labels = (added.json().data.variants as { label: string }[]).map((v) => v.label);
+      expect(labels.sort()).toEqual(['16', '18']);
+    }, 60_000);
+
     it('rechaza opciones que no pertenecen al atributo indicado', async () => {
       const material = await createAttributeWithOptions('material', ['Plata 925']);
       const talla = await createAttributeWithOptions('talla', ['16']);
