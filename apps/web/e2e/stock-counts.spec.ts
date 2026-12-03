@@ -59,16 +59,26 @@ async function readCode(page: Page, code: string) {
   ]);
 }
 
+/**
+ * Escribe la cantidad contada y la guarda (Enter). Cada lectura del lector refresca la tabla y
+ * vuelve a montar el campo con el valor del servidor: si ese refresco llega entre `fill` y `Enter`,
+ * lo escrito se pierde y no se envía nada. Por eso se reintenta hasta que el campo muestre la
+ * cantidad pedida (antes, la prueba esperaba un PUT que nunca llegaba y fallaba por tiempo en CI).
+ */
 async function setQuantity(page: Page, sku: string, quantity: number) {
   const field = page.getByLabel(`Cantidad contada de ${sku}`);
-  if ((await field.inputValue()) === String(quantity)) return; // ya tiene ese valor
-  await field.fill(String(quantity));
-  await Promise.all([
-    page.waitForResponse(
-      (response) => response.url().includes('/items/') && response.request().method() === 'PUT',
-    ),
-    field.press('Enter'),
-  ]);
+  await expect(async () => {
+    if ((await field.inputValue()) === String(quantity)) return; // ya tiene ese valor
+    await field.fill(String(quantity));
+    await Promise.all([
+      page.waitForResponse(
+        (response) => response.url().includes('/items/') && response.request().method() === 'PUT',
+        { timeout: 5_000 },
+      ),
+      field.press('Enter'),
+    ]);
+  }).toPass({ timeout: 30_000 });
+  await expect(field).toHaveValue(String(quantity));
 }
 
 async function closeRound(page: Page, button: 'Cerrar conteo' | 'Cerrar recuento') {
