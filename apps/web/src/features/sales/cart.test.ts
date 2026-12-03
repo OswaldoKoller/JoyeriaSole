@@ -109,14 +109,25 @@ describe('borrador en sessionStorage', () => {
     window.sessionStorage.clear();
   });
 
-  it('guarda y recupera carrito, pagos y el intento con su clave', () => {
+  it('guarda y recupera carrito, pagos, empaques y el intento con su clave', () => {
     const draft = {
       lines: cartWith(ring),
       payments: { cash: '200', qr: '', transfer: '', qrReference: '', transferReference: '' },
       attempt: { key: 'k-1', body: '{}', uncertain: true },
+      packaging: { 'caja-1': 2 },
     };
     savePosDraft(draft);
     expect(loadPosDraft()).toEqual(draft);
+  });
+
+  it('un borrador guardado antes de los empaques se recupera sin empaques', () => {
+    const old = {
+      lines: cartWith(ring),
+      payments: { cash: '', qr: '', transfer: '', qrReference: '', transferReference: '' },
+      attempt: null,
+    };
+    window.sessionStorage.setItem(POS_DRAFT_STORAGE_KEY, JSON.stringify(old));
+    expect(loadPosDraft()).toEqual({ ...old, packaging: {} });
   });
 
   it('un borrador vacío no se guarda', () => {

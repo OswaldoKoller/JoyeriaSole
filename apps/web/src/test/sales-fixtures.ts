@@ -175,6 +175,7 @@ export function saleDetail(overrides: Partial<SaleDetail> = {}): SaleDetail {
     ],
     changeGiven: '49.50',
     receiptPrints: 0,
+    packaging: [],
     ...overrides,
   };
 }

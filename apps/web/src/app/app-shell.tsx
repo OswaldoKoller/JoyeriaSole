@@ -2,6 +2,8 @@ import { PERMISSIONS, type Permission } from '@joyeria/shared';
 import {
   ArrowLeftRight,
   Boxes,
+  ChartColumn,
+  Gift,
   History,
   Replace,
   ClipboardCheck,
@@ -174,7 +176,12 @@ const GROUPS: Group[] = [
         to: '/ventas',
         icon: Receipt,
         anyOf: [PERMISSIONS.SALES_READ, PERMISSIONS.SALES_READ_ALL],
-        except: ['/ventas/nueva', '/ventas/incidencias'],
+        except: [
+          '/ventas/nueva',
+          '/ventas/incidencias',
+          '/ventas/empaques',
+          '/ventas/reporte-ganancia',
+        ],
       },
       // Sin «Devoluciones»: una venta confirmada no se anula ni se revierte (DEC-V07, C9). Lo único
       // que existe es el cambio de una pieza por otra de igual o mayor precio (ADR-026).
@@ -192,6 +199,19 @@ const GROUPS: Group[] = [
         except: ['/cambios/nuevo'],
       },
       { label: 'Caja', to: '/caja', icon: Wallet, permission: PERMISSIONS.CASH_READ },
+      // Empaques entregados con la venta y reporte de ganancia real (ADR-027).
+      {
+        label: 'Empaques',
+        to: '/ventas/empaques',
+        icon: Gift,
+        anyOf: [PERMISSIONS.PACKAGING_MANAGE, PERMISSIONS.SETTINGS_MANAGE],
+      },
+      {
+        label: 'Reporte de ganancia',
+        to: '/ventas/reporte-ganancia',
+        icon: ChartColumn,
+        permission: PERMISSIONS.SALES_REPORTS_READ,
+      },
       {
         label: 'Incidencias',
         to: '/ventas/incidencias',

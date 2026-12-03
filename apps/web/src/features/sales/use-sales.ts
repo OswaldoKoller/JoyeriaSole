@@ -69,6 +69,9 @@ export function useCreateSale() {
       // El stock cambió: saldos, movimientos y fichas de producto deben volver a pedirse.
       void client.invalidateQueries({ queryKey: ['inventory'] });
       void client.invalidateQueries({ queryKey: ['products'] });
+      // También el stock de empaques entregados y el reporte de ganancia (ADR-027).
+      void client.invalidateQueries({ queryKey: ['packaging'] });
+      void client.invalidateQueries({ queryKey: ['profit-report'] });
     },
   });
 }
