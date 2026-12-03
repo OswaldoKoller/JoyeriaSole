@@ -38,6 +38,7 @@
     "backup:schedule": "node scripts/backup.mjs schedule",
     "backup:unschedule": "node scripts/backup.mjs unschedule",
     "backup:restore": "node scripts/backup.mjs restore",
+    "catalog:load": "node scripts/catalog-load.mjs",
     "qa": "node scripts/qa.mjs",
     "qa:e2e": "node scripts/qa.mjs e2e",
     "db:up": "docker compose up -d --wait db",
