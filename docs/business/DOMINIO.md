@@ -154,6 +154,15 @@ Tipos de movimiento: `INITIAL_STOCK`, `STOCK_ENTRY`, `ADJUSTMENT`, `COUNT_ADJUST
 - No se pueden cambiar más unidades de las que se vendieron; una pieza recibida en un cambio puede
   volver a cambiarse (al precio al que se entregó).
 
+### Empaques entregados con la venta (ADR-027; pedido del cliente, 2026-12-02)
+
+- Con cada venta se pueden marcar las bolsas o cajas entregadas y su cantidad: Caja Pandora (20 Bs), Caja Solé (5.50), Bolsa Pandora (10), Bolsa café / de regalo (1) y Caja de envío (5.50). El costo es una **referencia interna** que fija el Administrador; cada venta guarda el del momento.
+- **No se cobran**: no cambian el total, los pagos, la caja ni el comprobante (que no los menciona).
+- Tienen su **propio stock**, aparte del catálogo: el Administrador y el Responsable registran entradas y correcciones (con motivo). Sin stock, el empaque no se puede marcar y la venta sigue sin él.
+- Un empaque **olvidado** se agrega después a la venta sin modificarla: el vendedor, mientras su caja siga abierta; el Administrador o el Responsable, en cualquier momento.
+- El cambio de pieza no registra empaques.
+- **Ganancia real** = venta − costo de las joyas − empaques (los cambios de pieza suman su diferencia cobrada menos la diferencia de costo). Solo la ven el Administrador y el Responsable, en el reporte.
+
 ## Flujo de ingreso de mercadería
 
 ```

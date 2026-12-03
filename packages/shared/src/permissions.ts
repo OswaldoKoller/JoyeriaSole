@@ -78,6 +78,15 @@ export const PERMISSIONS = {
   SALES_INCIDENTS_REPORT: 'sales-incidents:report',
   /** Ver, atender y cerrar incidencias de venta. Exclusivo del Administrador (C6). */
   SALES_INCIDENTS_MANAGE: 'sales-incidents:manage',
+  // Empaques entregados con la venta (pedido del cliente del 2026-12-02, ADR-027). La lista de
+  // empaques y su costo los administra `settings:manage` (solo el Administrador).
+  /**
+   * Registrar entradas y correcciones del stock de empaques y agregar a cualquier venta un empaque
+   * que se olvidó marcar (el vendedor solo puede hacerlo en sus ventas mientras su caja siga abierta).
+   */
+  PACKAGING_MANAGE: 'packaging:manage',
+  /** Ver el reporte de empaques y ganancia real (incluye costos: se exige también `costs:read`). */
+  SALES_REPORTS_READ: 'sales-reports:read',
 } as const;
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -121,6 +130,9 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   'cash:correct': 'Corregir errores de captura de un cierre de caja (contado, fondo, observación)',
   'sales-incidents:report': 'Reportar una incidencia de venta',
   'sales-incidents:manage': 'Ver, atender y cerrar incidencias de venta',
+  'packaging:manage':
+    'Registrar entradas y correcciones del stock de empaques y agregar empaques olvidados a una venta',
+  'sales-reports:read': 'Ver el reporte de empaques y ganancia real (incluye costos)',
 };
 
 /**
@@ -211,6 +223,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
       PERMISSIONS.CASH_OPEN,
       PERMISSIONS.CASH_CLOSE,
       PERMISSIONS.SALES_INCIDENTS_REPORT,
+      // Empaques (2026-12-02, ADR-027): repone y corrige su stock, agrega empaques olvidados a
+      // cualquier venta y ve el reporte de empaques y ganancia real.
+      PERMISSIONS.PACKAGING_MANAGE,
+      PERMISSIONS.SALES_REPORTS_READ,
     ],
   },
   SELLER: {

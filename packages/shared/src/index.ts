@@ -33,3 +33,4 @@ export * from './schemas/sales.ts';
 export * from './schemas/sale-exchanges.ts';
 export * from './schemas/sale-incidents.ts';
 export * from './schemas/business-settings.ts';
+export * from './schemas/packaging.ts';

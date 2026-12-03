@@ -57,6 +57,9 @@ export const ERROR_CODES = {
   EXCHANGE_QUANTITY_EXCEEDED: 'EXCHANGE_QUANTITY_EXCEEDED',
   /** 422 — la pieza entregada es la misma variante que la devuelta. */
   EXCHANGE_SAME_PIECE: 'EXCHANGE_SAME_PIECE',
+  // Empaques entregados con la venta (ADR-027).
+  /** 422 — empaque inactivo o sin stock suficiente; `details: { items: [{ itemId, name, available, requested }] }`. */
+  PACKAGING_UNAVAILABLE: 'PACKAGING_UNAVAILABLE',
   INTERNAL_ERROR: 'INTERNAL_ERROR', // 500 — nunca expone detalles internos
 } as const;
 

@@ -37,6 +37,8 @@ import { receiptRoutes } from './modules/sales/receipt.routes.ts';
 import { saleExchangesRoutes } from './modules/sale-exchanges/sale-exchanges.routes.ts';
 import { saleIncidentsRoutes } from './modules/sales/incidents.routes.ts';
 import { businessSettingsRoutes } from './modules/settings/business-settings.routes.ts';
+import { packagingRoutes } from './modules/packaging/packaging.routes.ts';
+import { salesReportsRoutes } from './modules/sales-reports/sales-reports.routes.ts';
 import { authPlugin } from './plugins/auth.ts';
 import { errorHandlerPlugin } from './plugins/error-handler.ts';
 import { idempotencyPlugin } from './plugins/idempotency.ts';
@@ -153,6 +155,9 @@ export async function buildApp(env: Env) {
       await api.register(paymentMethodsRoutes, { prefix: '/payment-methods' });
       await api.register(saleIncidentsRoutes, { prefix: '/sale-incidents' });
       await api.register(businessSettingsRoutes, { prefix: '/settings' });
+      // Empaques entregados con la venta y reporte de ganancia real (ADR-027).
+      await api.register(packagingRoutes, { prefix: '/packaging' });
+      await api.register(salesReportsRoutes, { prefix: '/reports' });
     },
     { prefix: API_PREFIX },
   );

@@ -156,6 +156,17 @@ tienda: sin devoluciones, solo cambio de pieza). Garantías de `sale_exchanges`:
 - `cash_sessions_guard` (reemplazado con `CREATE OR REPLACE`): al cerrar, `cash_sales_total` debe ser
   Σ efectivo de `sale_payments` + Σ efectivo de `sale_exchange_payments` de la sesión.
 
+### Empaques entregados con la venta (ADR-027)
+
+Migración `20261202000000_packaging` (pedido del cliente del 2026-12-02).
+
+| Tabla                 | Propósito                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packaging_items`     | Bolsa o caja que se regala con la venta (lista aparte del catálogo): `name` (único sin distinguir mayúsculas), `unit_cost` (costo fijo de referencia, lo cambia el Administrador), `stock`, `min_stock`, `is_active` (no se borra: se desactiva) y `sort_order`. La migración crea los cinco acordados con stock 0.                                        |
+| `packaging_movements` | Libro de empaques **de solo inserción**: `item_id`, `item_name` (snapshot), `type` (`ENTRY`, `CORRECTION`, `SALE`, `SALE_ADDED`), `quantity` con signo, `balance_before`, `balance_after`, `unit_cost` (snapshot del costo de referencia), `sale_id` (solo en `SALE`/`SALE_ADDED`), `note` (motivo obligatorio en `CORRECTION`), `user_id` y `created_at`. |
+
+Garantías: CHECK de stock, mínimo y costo ≥ 0; `balance_after = balance_before + quantity` y ambos ≥ 0; signo según el tipo (`ENTRY` > 0, `SALE`/`SALE_ADDED` < 0); venta obligatoria solo en `SALE`/`SALE_ADDED`; un solo `SALE` por (venta, empaque) (índice único parcial); trigger `packaging_movements_append_only`; triggers diferidos `packaging_items_match_ledger` y `packaging_movements_match_stock` (el stock de cada empaque es el último saldo de su libro y la cadena de saldos es continua). FK `ON DELETE RESTRICT`: un empaque con movimientos no se borra. La migración también crea los permisos `packaging:manage` y `sales-reports:read` y los asigna a los roles de sistema existentes (Administrador y Responsable), como haría el seed.
+
 ## Restricciones en la base de datos (defensa en profundidad)
 
 Definidas en la migración inicial (SQL) y en las migraciones posteriores, además de las de Prisma:

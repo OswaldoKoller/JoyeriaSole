@@ -11,6 +11,27 @@ import { NO_REVERSAL_WARNING } from './review-step.tsx';
 
 const SELLER = ['sales:create', 'sales:read', 'catalog:read', 'inventory:read'];
 const METHODS = SYSTEM_PAYMENT_METHODS.map(({ code, name, isCash }) => ({ code, name, isCash }));
+/** Empaques activos (sin costo: el Vendedor no lo ve). Caja Solé sin stock. */
+const PACKAGING = [
+  {
+    id: '01900000-0000-7000-8000-0000000000c1',
+    name: 'Caja Pandora',
+    unitCost: null,
+    stock: 2,
+    minStock: 0,
+    lowStock: false,
+    isActive: true,
+  },
+  {
+    id: '01900000-0000-7000-8000-0000000000c2',
+    name: 'Caja Solé',
+    unitCost: null,
+    stock: 0,
+    minStock: 0,
+    lowStock: false,
+    isActive: true,
+  },
+];
 
 type Routes = Parameters<typeof mockApi>[0];
 
@@ -25,6 +46,7 @@ function setup(extra: Routes = {}, { open = true, permissions = SELLER } = {}) {
         return found ? [200, { data: found }] : [404, apiError('NOT_FOUND', 'No encontrada')];
       },
       'GET /products': () => [200, { data: [], meta: { page: 1, pageSize: 10, total: 0 } }],
+      'GET /packaging': () => [200, { data: PACKAGING }],
       ...extra,
     },
     { permissions },
@@ -168,6 +190,7 @@ describe('punto de venta', () => {
         { methodCode: 'QR', amount: '50.00' },
       ],
       expectedTotal: '200.50',
+      packaging: [],
     });
     // Venta registrada: se borran carrito y clave.
     expect(window.sessionStorage.getItem(POS_DRAFT_STORAGE_KEY)).toBeNull();
@@ -319,6 +342,82 @@ describe('punto de venta', () => {
       attempt: unknown;
     };
     expect(stored.attempt).toBeNull();
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it('empaques: se marcan con su cantidad, no cambian el total y viajan en el cuerpo de la venta', async () => {
+    const calls = setup({ 'POST /sales': () => [201, { data: saleDetail() }] });
+    renderWithProviders(<PosPage />);
+    const user = userEvent.setup();
+    await fillMixedSale(user);
+
+    const group = screen.getByRole('group', { name: 'Empaques entregados' });
+    expect(group).toHaveAccessibleDescription(/no se cobran/);
+    // Sin stock: deshabilitado y con aviso.
+    expect(within(group).getByRole('checkbox', { name: 'Caja Solé' })).toBeDisabled();
+    expect(group).toHaveTextContent('Sin stock');
+    await user.click(within(group).getByRole('checkbox', { name: 'Caja Pandora' }));
+    const quantity = within(group).getByRole('spinbutton', { name: 'Cantidad de Caja Pandora' });
+    expect(quantity).toHaveValue(1);
+    await user.clear(quantity);
+    await user.type(quantity, '5');
+    // Tope: el stock (2).
+    expect(quantity).toHaveValue(2);
+    // El total no cambia.
+    expect(screen.getByRole('complementary', { name: 'Cobro' })).toHaveTextContent(/200,50/);
+
+    await user.click(screen.getByRole('button', { name: 'Revisar venta' }));
+    const review = screen.getByRole('region', { name: 'Revise la venta antes de confirmar' });
+    expect(review).toHaveTextContent('Empaques entregados (no se cobran)');
+    expect(review).toHaveTextContent('2 × Caja Pandora');
+    await user.click(within(review).getByRole('button', { name: 'Confirmar venta' }));
+    await screen.findByRole('heading', { name: 'Venta VTA-000123 registrada' });
+    expect(posts(calls)[0]?.body).toMatchObject({
+      expectedTotal: '200.50',
+      packaging: [{ itemId: '01900000-0000-7000-8000-0000000000c1', quantity: 2 }],
+    });
+  });
+
+  it('si un empaque se agotó al confirmar, vuelve al carrito, lo desmarca y usa clave nueva', async () => {
+    let stock = 2;
+    const calls = setup({
+      'GET /packaging': () => [200, { data: [{ ...PACKAGING[0], stock }, PACKAGING[1]] }],
+      'POST /sales': () => {
+        stock = 0;
+        return [
+          422,
+          apiError(
+            'PACKAGING_UNAVAILABLE',
+            'No se puede entregar: Caja Pandora (sin stock suficiente o desactivado).',
+            {
+              items: [
+                {
+                  itemId: '01900000-0000-7000-8000-0000000000c1',
+                  name: 'Caja Pandora',
+                  available: 0,
+                  requested: 1,
+                },
+              ],
+            },
+          ),
+        ];
+      },
+    });
+    renderWithProviders(<PosPage />);
+    const user = userEvent.setup();
+    await fillMixedSale(user);
+    await user.click(screen.getByRole('checkbox', { name: 'Caja Pandora' }));
+    await user.click(screen.getByRole('button', { name: 'Revisar venta' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar venta' }));
+
+    expect(await screen.findByText(/Se ajustaron los empaques marcados/)).toHaveFocus();
+    expect(await screen.findByRole('checkbox', { name: 'Caja Pandora' })).not.toBeChecked();
+    const stored = JSON.parse(window.sessionStorage.getItem(POS_DRAFT_STORAGE_KEY) ?? '{}') as {
+      attempt: unknown;
+      packaging: Record<string, number>;
+    };
+    expect(stored.attempt).toBeNull();
+    expect(stored.packaging).toEqual({});
     expect(posts(calls)).toHaveLength(1);
   });
 

@@ -1,5 +1,6 @@
 import {
   PERMISSIONS,
+  addSalePackagingSchema,
   createSaleSchema,
   pageMetaSchema,
   saleDetailSchema,
@@ -61,5 +62,30 @@ export const salesRoutes: FastifyPluginAsyncZod = async (app) => {
       schema: { params: saleIdParamsSchema, response: { 200: detail } },
     },
     async (request) => ({ data: await service.get(request.params.id, request) }),
+  );
+
+  /**
+   * Empaque olvidado (ADR-027): NO modifica la venta (ni montos, ni pagos, ni comprobante); solo
+   * descuenta el stock de empaques ligado a ella. El vendedor, en sus ventas mientras la caja siga
+   * abierta; `packaging:manage`, en cualquier venta. `Idempotency-Key` opcional.
+   */
+  app.post(
+    '/:id/packaging',
+    {
+      preValidation: app.requireAnyPermission(
+        PERMISSIONS.SALES_CREATE,
+        PERMISSIONS.PACKAGING_MANAGE,
+      ),
+      schema: {
+        headers: idempotencyHeadersSchema,
+        params: saleIdParamsSchema,
+        body: addSalePackagingSchema,
+        response: { 200: detail, 201: detail },
+      },
+    },
+    async (request, reply) => {
+      const data = await service.addPackaging(request.params.id, request.body, request);
+      return reply.status(request.idempotentReplay ? 200 : 201).send({ data });
+    },
   );
 };

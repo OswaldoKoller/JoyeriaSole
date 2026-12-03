@@ -33,6 +33,7 @@ Las decisiones de **negocio** pendientes están en [`docs/business/PENDIENTES.md
 | [023](ADR-023-caja-unica-arqueo-y-correcciones.md)           | Caja única, arqueo y correcciones append-only       | Aceptado                           |
 | [024](ADR-024-comprobante-interno.md)                        | Comprobante interno e impresión por navegador       | Aceptado                           |
 | [026](ADR-026-cambio-de-pieza-en-ventas.md)                  | Cambio de pieza de una venta (sin devoluciones)     | Aceptado                           |
+| [027](ADR-027-empaques-y-ganancia-real.md)                   | Empaques entregados con la venta y ganancia real    | Aceptado                           |
 
 Los ADR 017, 018, 019 y 021 llevan al final una nota «Actualización 2026-11-05» con la regla de
 autorización compartida (el Administrador y el Responsable de inventario autorizan; ver
@@ -49,5 +50,9 @@ cambios de pieza no se usan para corregir ventas (C5).
 precio, con cobro de la diferencia en la caja abierta. Matiza la nota anterior: el cambio de pieza
 sigue sin usarse para _corregir_ ventas; es un documento aparte que **no modifica ni revierte** la
 venta (DEC-V07). El número 025 sigue sin emitirse.
+
+**ADR-027 (2026-12-02):** empaques (bolsas y cajas) entregados con la venta, con lista y libro
+propios; no se cobran ni cambian la venta. Agregar un empaque olvidado tampoco modifica la venta
+(DEC-V07). Reporte de ganancia real = venta − costo de joyas − empaques.
 
 Plantilla: [`TEMPLATE.md`](TEMPLATE.md).

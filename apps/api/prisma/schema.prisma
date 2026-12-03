@@ -66,6 +66,7 @@ model User {
   businessSettingsUpdated  BusinessSettings[]
   businessLogoUpdated      BusinessLogo[]
   saleExchanges            SaleExchange[]
+  packagingMovements       PackagingMovement[]
 
   @@map("users")
 }
@@ -1224,6 +1225,8 @@ model Sale {
   prints      SaleReceiptPrint[]
   incidents   SaleIncident[]
   exchanges   SaleExchange[]
+  /// Empaques entregados (ADR-027): movimientos SALE / SALE_ADDED del stock de empaques.
+  packaging   PackagingMovement[]
 
   @@index([soldAt, id])
   @@index([sellerId, soldAt])
@@ -1491,4 +1494,76 @@ model SaleExchangePayment {
   @@index([exchangeId])
   @@index([methodId])
   @@map("sale_exchange_payments")
+}
+
+// =============================================================================================
+// Empaques entregados con la venta (pedido del cliente del 2026-12-02, ADR-027)
+// =============================================================================================
+
+/// Bolsa o caja que se regala con la venta. Lista aparte del catálogo, con su propio stock. NO se
+/// cobra: su costo es una referencia interna para el reporte de ganancia real.
+model PackagingItem {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  /// Único sin distinguir mayúsculas (índice en SQL: packaging_items_name_lower_key).
+  name      String   @db.VarChar(100)
+  /// Costo fijo de referencia (Bs) que fija el Administrador. Cada entrega guarda el del momento.
+  unitCost  Decimal  @map("unit_cost") @db.Decimal(12, 2)
+  /// Stock actual (≥ 0). Solo cambia junto con un movimiento del libro de empaques (trigger diferido).
+  stock     Int      @default(0)
+  minStock  Int      @default(0) @map("min_stock")
+  /// Desactivado: no se ofrece en la venta. No se borra (conserva su historial).
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  movements PackagingMovement[]
+
+  @@index([isActive, sortOrder])
+  @@map("packaging_items")
+}
+
+enum PackagingMovementType {
+  /// Compra o reposición (+).
+  ENTRY
+  /// Corrección del stock con motivo (+ o −).
+  CORRECTION
+  /// Entregado con la venta al confirmarla (−).
+  SALE
+  /// Agregado después a una venta ya registrada (−): un empaque que se olvidó marcar.
+  SALE_ADDED
+
+  @@map("packaging_movement_type")
+}
+
+/// Libro de movimientos de empaques (append-only). Mismo esquema que el libro de inventario: cada
+/// fila lleva el saldo anterior y el posterior, y el saldo de packaging_items debe coincidir.
+model PackagingMovement {
+  id            BigInt                @id @default(autoincrement())
+  itemId        String                @map("item_id") @db.Uuid
+  /// Nombre del empaque al momento del movimiento (snapshot).
+  itemName      String                @map("item_name") @db.VarChar(100)
+  type          PackagingMovementType
+  /// Con signo: positivo = entrada, negativo = salida. Nunca 0.
+  quantity      Int
+  balanceBefore Int                   @map("balance_before")
+  balanceAfter  Int                   @map("balance_after")
+  /// Costo unitario de referencia al momento del movimiento (snapshot para el reporte).
+  unitCost      Decimal               @map("unit_cost") @db.Decimal(12, 2)
+  /// Venta de un movimiento SALE / SALE_ADDED (obligatoria en esos tipos y nula en los demás).
+  saleId        String?               @map("sale_id") @db.Uuid
+  /// Observación de la entrada o del agregado posterior; motivo obligatorio de una corrección.
+  note          String?               @db.VarChar(300)
+  userId        String                @map("user_id") @db.Uuid
+  createdAt     DateTime              @default(dbgenerated("clock_timestamp()")) @map("created_at") @db.Timestamptz(3)
+
+  item PackagingItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  sale Sale?         @relation(fields: [saleId], references: [id], onDelete: Restrict)
+  user User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([itemId, id(sort: Desc)])
+  @@index([saleId])
+  @@index([userId])
+  @@index([type, createdAt])
+  @@map("packaging_movements")
 }

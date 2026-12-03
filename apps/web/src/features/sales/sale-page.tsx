@@ -10,7 +10,10 @@ import { Button } from '../../components/ui/button.tsx';
 import { ButtonLink } from '../../components/ui/button-link.tsx';
 import { formatBs, formatDateTime } from '../../lib/format.ts';
 import { useDocumentTitle } from '../../lib/use-document-title.ts';
-import { useHasPermission } from '../auth/use-auth.ts';
+import { useCurrentUser, useHasPermission } from '../auth/use-auth.ts';
+import { useCashStatus } from '../cash/use-cash.ts';
+import { AddSalePackagingDialog } from '../packaging/add-sale-packaging-dialog.tsx';
+import { packagingSummary } from '../packaging/packaging-selection.ts';
 import { useExchangesOfSale } from '../sale-exchanges/use-sale-exchanges.ts';
 import { PieceCell } from './cart-table.tsx';
 import { ReportIncidentDialog } from './report-incident-dialog.tsx';
@@ -19,8 +22,9 @@ import { useSale } from './use-sales.ts';
 
 /**
  * Detalle de SOLO LECTURA de una venta (`/ventas/:id`). Una venta confirmada no se anula, no se
- * borra y no se modifica (DEC-V07): las únicas acciones son ver el comprobante y reportar una
- * incidencia (que no tiene efecto sobre stock ni importes).
+ * borra y no se modifica (DEC-V07): las únicas acciones son ver el comprobante, reportar una
+ * incidencia (que no tiene efecto sobre stock ni importes) y agregar un empaque olvidado (ADR-027:
+ * solo descuenta el stock de empaques; no toca la venta).
  */
 export function SalePage() {
   const { id = '' } = useParams();
@@ -29,11 +33,23 @@ export function SalePage() {
   const canReadCash = useHasPermission(PERMISSIONS.CASH_READ);
   const canExchange = useHasPermission(PERMISSIONS.SALES_EXCHANGE);
   const exchanges = useExchangesOfSale(id, detail.isSuccess);
+  const canManagePackaging = useHasPermission(PERMISSIONS.PACKAGING_MANAGE);
+  const canSell = useHasPermission(PERMISSIONS.SALES_CREATE);
+  const me = useCurrentUser();
+  // Solo hace falta saber si la caja de la venta sigue abierta para el vendedor sin `packaging:manage`.
+  const cash = useCashStatus(canSell && !canManagePackaging);
   const [reporting, setReporting] = useState(false);
+  const [addingPackaging, setAddingPackaging] = useState(false);
   const [notice, setNotice] = useState('');
   const sale = detail.data;
   const label = sale ? formatSaleNumber(sale.number) : '';
   useDocumentTitle(sale ? `Venta ${label}` : 'Venta');
+  // Empaque olvidado (2026-12-02): quien repone empaques, siempre; el vendedor de la venta, solo
+  // mientras su caja siga abierta. La API lo vuelve a comprobar.
+  const canAddPackaging =
+    !!sale &&
+    (canManagePackaging ||
+      (canSell && sale.sellerId === me.data?.id && cash.data?.session?.id === sale.cashSessionId));
 
   return (
     <section className="space-y-6">
@@ -180,6 +196,40 @@ export function SalePage() {
             </p>
           </div>
 
+          <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Empaques entregados</h2>
+              {canAddPackaging && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setNotice('');
+                    setAddingPackaging(true);
+                  }}
+                >
+                  Agregar empaque olvidado
+                </Button>
+              )}
+            </div>
+            {sale.packaging.length === 0 ? (
+              <p className="text-sm text-stone-600">No se registraron empaques en esta venta.</p>
+            ) : (
+              <ul className="space-y-1 text-sm">
+                {sale.packaging.map((entry) => (
+                  <li key={`${entry.itemId}-${String(entry.addedLater)}`}>
+                    {packagingSummary([entry])}
+                    {entry.addedLater && (
+                      <span className="text-stone-600"> · agregado después de la venta</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-xs text-stone-600">
+              Los empaques no se cobran: no cambian el total ni el comprobante.
+            </p>
+          </div>
+
           {exchanges.data && exchanges.data.length > 0 && (
             <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
               <h2 className="text-lg font-semibold">Cambios de pieza</h2>
@@ -204,6 +254,20 @@ export function SalePage() {
                 La venta original no cambia: los cambios son documentos aparte.
               </p>
             </div>
+          )}
+
+          {addingPackaging && (
+            <AddSalePackagingDialog
+              saleId={sale.id}
+              saleNumber={sale.number}
+              onClose={() => {
+                setAddingPackaging(false);
+              }}
+              onAdded={() => {
+                setAddingPackaging(false);
+                setNotice('Empaques registrados. La venta no cambió.');
+              }}
+            />
           )}
 
           {reporting && (

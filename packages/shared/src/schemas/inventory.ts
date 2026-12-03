@@ -59,6 +59,9 @@ const businessDay = z
     return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day;
   }, 'La fecha no existe');
 
+/** El mismo día calendario de La Paz, para otros filtros por fecha (p. ej. el reporte de ganancia). */
+export const businessDaySchema = businessDay;
+
 /**
  * Filtros del historial global de movimientos. Los usan el listado y su exportación CSV, de modo
  * que «exportar lo que se ve» devuelve exactamente las mismas filas. Las fechas son días de La Paz,
