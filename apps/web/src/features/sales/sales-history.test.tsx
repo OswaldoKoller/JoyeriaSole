@@ -5,13 +5,22 @@ import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { apiError, mockApi } from '../../test/api-mock.ts';
 import { renderWithProviders } from '../../test/render.tsx';
-import { USER_ID, saleDetail } from '../../test/sales-fixtures.ts';
+import { CLOSED_STATUS, OPEN_STATUS, USER_ID, saleDetail } from '../../test/sales-fixtures.ts';
 import { IncidentsPage } from './incidents-page.tsx';
 import { parseSaleNumber } from './sale-labels.ts';
 import { SalePage } from './sale-page.tsx';
 import { SalesPage } from './sales-page.tsx';
 
 const SALE = saleDetail();
+const CAJA = {
+  id: '01900000-0000-7000-8000-0000000000c1',
+  name: 'Caja Pandora',
+  unitCost: null,
+  stock: 3,
+  minStock: 0,
+  lowStock: false,
+  isActive: true,
+};
 const PAGE = (data: unknown[]) => ({ data, meta: { page: 1, pageSize: 25, total: data.length } });
 const SUMMARY = {
   id: SALE.id,
@@ -168,6 +177,90 @@ describe('detalle de una venta', () => {
     renderSale(['sales:read']);
     await screen.findByRole('heading', { name: 'Venta VTA-000123' });
     expect(screen.queryByRole('button', { name: 'Reportar incidencia' })).not.toBeInTheDocument();
+  });
+
+  it('muestra los empaques entregados sin montos (también los agregados después)', async () => {
+    mockApi(
+      {
+        [`GET /sales/${SALE.id}`]: () => [
+          200,
+          {
+            data: {
+              ...SALE,
+              packaging: [
+                { itemId: CAJA.id, name: 'Caja Pandora', quantity: 1, addedLater: false },
+                { itemId: CAJA.id, name: 'Caja Pandora', quantity: 1, addedLater: true },
+              ],
+            },
+          },
+        ],
+      },
+      { permissions: ['sales:read'] },
+    );
+    renderWithProviders(
+      <Routes>
+        <Route path="/ventas/:id" element={<SalePage />} />
+      </Routes>,
+      { route: `/ventas/${SALE.id}` },
+    );
+    const heading = await screen.findByRole('heading', { name: 'Empaques entregados' });
+    const section = heading.closest('div')?.parentElement;
+    expect(section).toHaveTextContent('1 × Caja Pandora');
+    expect(section).toHaveTextContent('agregado después de la venta');
+    expect(section).toHaveTextContent('no cambian el total ni el comprobante');
+    expect(section).not.toHaveTextContent(/Bs/);
+    // Sin `sales:create` ni `packaging:manage` no se ofrece agregar.
+    expect(
+      screen.queryByRole('button', { name: 'Agregar empaque olvidado' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('el vendedor agrega un empaque olvidado a SU venta mientras su caja sigue abierta', async () => {
+    const calls = renderSale(['sales:read', 'sales:create'], {
+      'GET /cash/status': () => [200, { data: OPEN_STATUS }],
+      'GET /packaging': () => [200, { data: [CAJA] }],
+      [`POST /sales/${SALE.id}/packaging`]: () => [
+        201,
+        {
+          data: {
+            ...SALE,
+            packaging: [{ itemId: CAJA.id, name: 'Caja Pandora', quantity: 1, addedLater: true }],
+          },
+        },
+      ],
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Agregar empaque olvidado' }));
+    const dialog = screen.getByRole('dialog', { name: 'Agregar empaque a la venta VTA-000123' });
+    expect(dialog).toHaveTextContent('La venta no cambia');
+    // Sin marcar nada no se envía.
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar empaques' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Marque al menos un empaque');
+    await user.click(await within(dialog).findByRole('checkbox', { name: 'Caja Pandora' }));
+    await user.type(within(dialog).getByLabelText('Observación (opcional)'), 'Se olvidó marcar');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar empaques' }));
+    expect(await screen.findByText('Empaques registrados. La venta no cambió.')).toBeVisible();
+    const post = calls.find((call) => call.method === 'POST');
+    expect(post?.body).toEqual({
+      items: [{ itemId: CAJA.id, quantity: 1 }],
+      note: 'Se olvidó marcar',
+    });
+    expect(post?.idempotencyKey).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('con la caja de la venta ya cerrada el vendedor no ve «Agregar empaque olvidado»', async () => {
+    renderSale(['sales:read', 'sales:create'], {
+      'GET /cash/status': () => [200, { data: CLOSED_STATUS }],
+    });
+    await screen.findByRole('heading', { name: 'Empaques entregados' });
+    expect(
+      screen.queryByRole('button', { name: 'Agregar empaque olvidado' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('quien repone empaques puede agregarlos aunque la caja esté cerrada', async () => {
+    renderSale(['sales:read-all', 'packaging:manage']);
+    expect(await screen.findByRole('button', { name: 'Agregar empaque olvidado' })).toBeVisible();
   });
 
   it('una venta ajena o inexistente muestra un aviso', async () => {

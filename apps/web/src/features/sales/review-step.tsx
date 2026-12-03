@@ -2,6 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '../../components/ui/button.tsx';
 import { formatBs } from '../../lib/format.ts';
 import { centsToAmount } from '../../lib/money-input.ts';
+import { packagingSummary } from '../packaging/packaging-selection.ts';
 import { lineTotal, type CartLine } from './cart.ts';
 import { PieceCell } from './cart-table.tsx';
 import type { PaymentSummary } from './payments.ts';
@@ -93,6 +94,22 @@ export function PaymentBreakdown({ summary }: { summary: PaymentSummary }) {
   );
 }
 
+/** Empaques marcados (ADR-027), de solo lectura: se regalan, no suman al total. */
+export function ReviewPackaging({
+  packaging,
+}: {
+  packaging: { name: string; quantity: number }[];
+}) {
+  return (
+    <div className="rounded-lg border border-stone-200 bg-stone-50 p-3 text-sm">
+      <p className="font-medium">Empaques entregados (no se cobran)</p>
+      <p className="text-stone-700">
+        {packaging.length > 0 ? packagingSummary(packaging) : 'Ninguno'}
+      </p>
+    </div>
+  );
+}
+
 /**
  * Pantalla de revisión previa, OBLIGATORIA antes de confirmar (DEC-V07, R-07): líneas con foto,
  * precios definitivos, total, desglose de pagos, recibido y vuelto, y el aviso de que una venta
@@ -101,6 +118,7 @@ export function PaymentBreakdown({ summary }: { summary: PaymentSummary }) {
  */
 export function ReviewStep({
   lines,
+  packaging = [],
   summary,
   pending,
   canConfirm,
@@ -109,6 +127,8 @@ export function ReviewStep({
   onConfirm,
 }: {
   lines: CartLine[];
+  /** Empaques marcados (no se cobran). */
+  packaging?: { name: string; quantity: number }[];
   summary: PaymentSummary;
   pending: boolean;
   /** Falso si no hay caja abierta: no se puede confirmar. */
@@ -138,6 +158,7 @@ export function ReviewStep({
         <span>Total</span>
         <span className="tabular-nums">{formatBs(centsToAmount(summary.totalCents))}</span>
       </p>
+      <ReviewPackaging packaging={packaging} />
       <PaymentBreakdown summary={summary} />
       {alert}
       <div className="flex flex-wrap justify-end gap-2">

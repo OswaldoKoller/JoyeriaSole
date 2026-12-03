@@ -190,6 +190,8 @@ describe('confirmación de la venta', () => {
       ],
       changeGiven: '200.00',
       receiptPrints: 0,
+      // Sin empaques marcados (ADR-027).
+      packaging: [],
     });
 
     expect(await balanceOf(app.prisma, variant.id)).toBe(3);

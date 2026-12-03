@@ -29,9 +29,10 @@ export const cashKeys = {
 };
 
 /** C1 · ¿Hay caja abierta? Sin cifras: lo usan el punto de venta y quien solo vende. */
-export function useCashStatus() {
+export function useCashStatus(enabled = true) {
   return useQuery({
     queryKey: cashKeys.status,
+    enabled,
     queryFn: async () => (await api.get<{ data: CashStatus }>('/cash/status')).data,
     // El estado de la caja lo cambia otra persona: se revisa al volver a la pestaña.
     refetchOnWindowFocus: true,

@@ -618,6 +618,7 @@ PASSWORD_CHANGE_REQUIRED`.
 | 422  | `EXCHANGE_CHEAPER_NOT_ALLOWED`  | Cambio de pieza por una pieza de **menor** precio que la que pagó el cliente. `details: { creditUnitPrice, deliveredUnitPrice }`                          |
 | 422  | `EXCHANGE_QUANTITY_EXCEEDED`    | Se piden más unidades de las que quedan por cambiar. `details: { remaining, requested }`                                                                  |
 | 422  | `EXCHANGE_SAME_PIECE`           | La pieza que se entrega es la misma variante que la devuelta                                                                                              |
+| 422  | `PACKAGING_UNAVAILABLE`         | Empaque inactivo o sin stock suficiente (ADR-027). `details: { items: [{ itemId, name, available, requested }] }`. No se registra nada                    |
 | 503  | `SERVICE_UNAVAILABLE`           | El cierre esperó más de 5 s a ventas en curso (`lock_timeout`): reintentar con la **misma** clave tras `Retry-After`                                      |
 
 ### Caja (`/cash`)
@@ -667,12 +668,13 @@ newValue, reason }`; `reason` de 10 a 500 caracteres; `newValue` ≥ 0 y distint
 
 ### Ventas (`/sales`, `/payment-methods`)
 
-| #   | Método y ruta          | Permiso                               | Clave       | Cuerpo o consulta                                                                                                  | Respuesta                                                  | Errores propios                                                                                                                                  |
-| --- | ---------------------- | ------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| V1  | `GET /payment-methods` | `sales:create`                        | no          | —                                                                                                                  | `200 { data: [{ code, name, isCash }] }` activos, en orden | —                                                                                                                                                |
-| V2  | `POST /sales`          | `sales:create`                        | **exigida** | `createSaleSchema`: `{ items, payments, expectedTotal }`                                                           | `201 { data: saleDetail }` (`200` si es repetición)        | `409 PRICE_CHANGED`; `409 IDEMPOTENCY_KEY_REUSED`; `422 CASH_SESSION_REQUIRED`, `INSUFFICIENT_STOCK`, `VARIANT_NOT_SELLABLE`, `PAYMENT_MISMATCH` |
-| V3  | `GET /sales`           | uno de `sales:read`, `sales:read-all` | no          | `saleListQuerySchema`: `page`, `pageSize` ≤ 100, `from`, `to`, `number`, `sellerId`, `cashSessionId`, `methodCode` | `200 { data: [saleSummary], meta }`, más recientes primero | —                                                                                                                                                |
-| V4  | `GET /sales/:id`       | uno de `sales:read`, `sales:read-all` | no          | —                                                                                                                  | `200 { data: saleDetail }`                                 | `404` (inexistente **o** ajena sin `sales:read-all`)                                                                                             |
+| #   | Método y ruta               | Permiso                                   | Clave       | Cuerpo o consulta                                                                                                  | Respuesta                                                  | Errores propios                                                                                                                                  |
+| --- | --------------------------- | ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| V1  | `GET /payment-methods`      | `sales:create`                            | no          | —                                                                                                                  | `200 { data: [{ code, name, isCash }] }` activos, en orden | —                                                                                                                                                |
+| V2  | `POST /sales`               | `sales:create`                            | **exigida** | `createSaleSchema`: `{ items, payments, expectedTotal }`                                                           | `201 { data: saleDetail }` (`200` si es repetición)        | `409 PRICE_CHANGED`; `409 IDEMPOTENCY_KEY_REUSED`; `422 CASH_SESSION_REQUIRED`, `INSUFFICIENT_STOCK`, `VARIANT_NOT_SELLABLE`, `PAYMENT_MISMATCH` |
+| V3  | `GET /sales`                | uno de `sales:read`, `sales:read-all`     | no          | `saleListQuerySchema`: `page`, `pageSize` ≤ 100, `from`, `to`, `number`, `sellerId`, `cashSessionId`, `methodCode` | `200 { data: [saleSummary], meta }`, más recientes primero | —                                                                                                                                                |
+| V4  | `GET /sales/:id`            | uno de `sales:read`, `sales:read-all`     | no          | —                                                                                                                  | `200 { data: saleDetail }`                                 | `404` (inexistente **o** ajena sin `sales:read-all`)                                                                                             |
+| V7  | `POST /sales/:id/packaging` | uno de `sales:create`, `packaging:manage` | opcional    | `addSalePackagingSchema`: `{ items: [{ itemId, quantity }] (≥ 1), note? }`                                         | `201 { data: saleDetail }` (`200` si es repetición)        | `404` (ajena sin `packaging:manage`); `422` caja de la venta cerrada (vendedor) o `PACKAGING_UNAVAILABLE`                                        |
 
 Cuerpo de `POST /sales` (`createSaleSchema`):
 
@@ -683,6 +685,10 @@ reference? }`, un pago por medio. `amount` es lo **aplicado** a la venta (> 0). 
   recibido) es **obligatorio en `CASH`** y prohibido en los demás; `reference` (≤ 100) solo en QR y
   transferencia y no se imprime. Vuelto = `tendered − amount` (solo efectivo).
 - `expectedTotal`: total que vio el vendedor en la revisión previa.
+- `packaging` (opcional, ADR-027): hasta 20 empaques `{ itemId, quantity (1..99) }` sin repetir. **No
+  se cobran**: no cambian el total, los pagos, la caja ni el comprobante; solo descuentan el stock de
+  empaques (movimientos `SALE` del libro de empaques, con el costo de referencia del momento). Un
+  empaque inactivo o sin stock → `422 PACKAGING_UNAVAILABLE` y no se registra nada.
 - Sin descuentos, cliente, fecha ni moneda: `soldAt` lo fija la base; todo es en Bs.
 
 Reglas y orden de validación (todo en una transacción; nada queda si falla):
@@ -703,15 +709,20 @@ Respuestas (**ninguna contiene costos, para ningún rol**):
   `paymentMethods` (códigos), `cashSessionId`, `cashSessionNumber`.
 - `saleDetail`: lo anterior más `items [{ variantId, sku, productName, variantLabel, quantity,
 unitPrice, lineTotal }]`, `payments [{ methodCode, methodName, amount, tendered, changeGiven,
-reference }]`, `changeGiven` (vuelto total) y `receiptPrints` (impresiones registradas).
+reference }]`, `changeGiven` (vuelto total), `receiptPrints` (impresiones registradas) y `packaging
+[{ itemId, name, quantity, addedLater }]` (empaques entregados, **sin costos**).
+- V7 · Empaque olvidado: agrega movimientos `SALE_ADDED` ligados a la venta; **no modifica la venta**
+  (DEC-V07). El vendedor de la venta puede hacerlo mientras la caja de la venta siga abierta; quien
+  tiene `packaging:manage`, en cualquier venta y momento. Auditoría `sale.packaging_added`.
 - Sin `sales:read-all` el listado devuelve solo las ventas propias (filtrar por otro `sellerId` da una
   lista vacía) y el detalle de una venta ajena responde `404`.
-- Auditoría: `sale.created` con número, sesión, total, líneas (con `movementId`) y pagos.
+- Auditoría: `sale.created` con número, sesión, total, líneas (con `movementId`), pagos y empaques
+  (con su costo de referencia).
 
 Guía para la web (plan 11 §5.4): generar la `Idempotency-Key` al entrar a la revisión y guardarla con
 el carrito; reintentar con la **misma** clave ante error de red o `503`; usar una clave **nueva** tras
-`PRICE_CHANGED`, `INSUFFICIENT_STOCK`, `VARIANT_NOT_SELLABLE`, `PAYMENT_MISMATCH` o si cambia el
-carrito; ante `CASH_SESSION_REQUIRED`, conservar carrito y clave.
+`PRICE_CHANGED`, `INSUFFICIENT_STOCK`, `VARIANT_NOT_SELLABLE`, `PAYMENT_MISMATCH`,
+`PACKAGING_UNAVAILABLE` o si cambia el carrito; ante `CASH_SESSION_REQUIRED`, conservar carrito y clave.
 
 ### Comprobante interno (`/sales/:id/receipt`)
 
@@ -775,6 +786,48 @@ La venta original **no se modifica** (DEC-V07). Ninguna respuesta contiene costo
 - `POST /inventory/exchanges` (ADR-019) sigue existiendo solo para el Administrador y el Responsable
   como herramienta de **inventario** (sin venta, sin precio y sin caja); el cambio en el mostrador usa
   `/sale-exchanges`.
+
+### Empaques (`/packaging`, ADR-027)
+
+| Método y ruta                     | Permiso                                                      | Cuerpo o consulta                                                                    | Respuesta                                        |
+| --------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------ |
+| `GET /packaging`                  | uno de `sales:create`, `packaging:manage`, `settings:manage` | `includeInactive=true` para ver también los desactivados                             | `200 { data: [packagingItem] }`                  |
+| `POST /packaging`                 | `settings:manage` (solo Administrador)                       | `{ name, unitCost, minStock? }`; nombre repetido (sin distinguir mayúsculas) → `409` | `201 { data: packagingItem }`                    |
+| `PATCH /packaging/:id`            | `settings:manage`                                            | `{ name?, unitCost?, minStock?, isActive? }` (no se borra: se desactiva)             | `200 { data: packagingItem }`                    |
+| `POST /packaging/:id/entries`     | `packaging:manage`                                           | `{ quantity (1..100000), note? }`; `Idempotency-Key` opcional                        | `201 { data: packagingItem }` (`200` repetición) |
+| `POST /packaging/:id/corrections` | `packaging:manage`                                           | `{ countedStock (≥ 0), reason (≥ 3) }`; igual al stock actual → `422`                | `201 { data: packagingItem }` (`200` repetición) |
+| `GET /packaging/:id/movements`    | uno de `packaging:manage`, `settings:manage`                 | `page`, `pageSize`                                                                   | `200 { data: [packagingMovement], meta }`        |
+
+- `packagingItem`: `id`, `name`, `unitCost` (**`null` sin `costs:read`**), `stock`, `minStock`,
+  `lowStock` (stock ≤ mínimo con mínimo > 0), `isActive`.
+- `packagingMovement`: `id`, `type` (`ENTRY`, `CORRECTION`, `SALE`, `SALE_ADDED`), `quantity` (con
+  signo), `balanceBefore`, `balanceAfter`, `unitCost` (`null` sin `costs:read`), `saleId`,
+  `saleNumber`, `note`, `userName`, `createdAt`.
+- Auditoría: `packaging_item.created|updated|activated|deactivated`, `packaging.entry`,
+  `packaging.correction`.
+
+### Reporte de empaques y ganancia real (`/reports/profit`, ADR-027)
+
+Exigen `sales-reports:read` **y** `costs:read` (Administrador y Responsable). `from` y `to`
+(obligatorios) son días de La Paz, ambos inclusive.
+
+| Método y ruta                    | Consulta                         | Respuesta                                                                    |
+| -------------------------------- | -------------------------------- | ---------------------------------------------------------------------------- |
+| `GET /reports/profit`            | `from`, `to`                     | `200 { data: { from, to, totals, byPackaging, bySeller } }`                  |
+| `GET /reports/profit/rows`       | `from`, `to`, `page`, `pageSize` | `200 { data: [profitReportRow], meta }`, más recientes primero               |
+| `GET /reports/profit/export.csv` | `from`, `to`                     | CSV del detalle (mismo formato que P-44); auditoría `report.profit_exported` |
+
+- **Ganancia real = ingreso − costo de joyas − empaques.** Venta: ingreso = total; costo = Σ cantidad
+  × costo al vender; empaques = Σ unidades × costo guardado en cada entrega (también los agregados
+  después). Cambio de pieza (fila aparte, en su fecha): ingreso = diferencia cobrada; costo =
+  cantidad × (costo de la entregada − costo de la devuelta); sin empaques.
+- `totals`: `salesCount`, `salesTotal`, `exchangesCount`, `exchangesDifference`, `revenue`,
+  `jewelryCost`, `packagingCost`, `realProfit`, `missingCostCount` (filas con alguna pieza de costo 0).
+- `byPackaging [{ itemId, name, quantity, cost }]`; `bySeller [{ sellerId, sellerName, salesCount,
+exchangesCount, revenue, jewelryCost, packagingCost, realProfit }]`.
+- `profitReportRow`: `kind` (`SALE`/`EXCHANGE`), `id`, `number`, `at`, `sellerName`, `saleId`,
+  `saleNumber`, `revenue`, `jewelryCost`, `packagingCost`, `realProfit`, `packaging [{ name,
+quantity }]`, `missingCost`.
 
 ### Incidencias de venta (`/sale-incidents`)
 

@@ -10,6 +10,7 @@
  *   - Catálogo de motivos de ajuste de inventario (P-20)
  *   - Tipos de costo adicional de ingresos del sistema (Q-08)
  *   - Medios de pago de la venta de mostrador (D-09) y la fila única de datos del negocio (D-07)
+ *   - Los cinco empaques acordados (ADR-027), solo si la lista está vacía
  *
  * NO carga productos, categorías, proveedores ni stock: esos datos los define el cliente.
  */
@@ -19,6 +20,7 @@ import {
   ALL_PERMISSIONS,
   BUSINESS_SETTINGS_DEFAULTS,
   DEFAULT_ADJUSTMENT_REASONS,
+  DEFAULT_PACKAGING_ITEMS,
   DEFAULT_ROLE_PERMISSIONS,
   PASSWORD_MIN_LENGTH,
   PERMISSION_DESCRIPTIONS,
@@ -198,6 +200,21 @@ async function seedPaymentMethods() {
   console.log(`✔ ${SYSTEM_PAYMENT_METHODS.length} medios de pago`);
 }
 
+/**
+ * Empaques acordados con el cliente (ADR-027). La migración ya los crea; aquí solo se cargan si la
+ * lista está VACÍA, para no recrear un empaque que el Administrador renombró ni pisar su costo.
+ */
+async function seedPackagingItems() {
+  if ((await prisma.packagingItem.count()) > 0) {
+    console.log('✔ Empaques (la lista ya existe: no se modifica)');
+    return;
+  }
+  await prisma.packagingItem.createMany({
+    data: DEFAULT_PACKAGING_ITEMS.map((item, index) => ({ ...item, sortOrder: index + 1 })),
+  });
+  console.log(`✔ ${DEFAULT_PACKAGING_ITEMS.length} empaques`);
+}
+
 /** Fila única de datos del negocio (D-07): se crea si falta y NUNCA se sobrescribe. */
 async function seedBusinessSettings() {
   await prisma.businessSettings.upsert({
@@ -215,6 +232,7 @@ try {
   await seedAdjustmentReasons();
   await seedCostTypes();
   await seedPaymentMethods();
+  await seedPackagingItems();
   await seedBusinessSettings();
 } finally {
   await prisma.$disconnect();

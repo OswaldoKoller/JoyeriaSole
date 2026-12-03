@@ -286,6 +286,27 @@ export const router = createBrowserRouter([
               { permissions: [PERMISSIONS.SALES_INCIDENTS_MANAGE] },
             ),
           },
+          // Empaques entregados y reporte de ganancia real (ADR-027): antes de `/ventas/:id`.
+          {
+            path: 'ventas/empaques',
+            element: lazyPage(
+              () =>
+                import('../features/packaging/packaging-page.tsx').then((m) => ({
+                  default: m.PackagingPage,
+                })),
+              { anyPermissions: [PERMISSIONS.PACKAGING_MANAGE, PERMISSIONS.SETTINGS_MANAGE] },
+            ),
+          },
+          {
+            path: 'ventas/reporte-ganancia',
+            element: lazyPage(
+              () =>
+                import('../features/packaging/profit-report-page.tsx').then((m) => ({
+                  default: m.ProfitReportPage,
+                })),
+              { permissions: [PERMISSIONS.SALES_REPORTS_READ, PERMISSIONS.COSTS_READ] },
+            ),
+          },
           {
             path: 'ventas',
             element: lazyPage(

@@ -18,6 +18,15 @@ import { useHasPermission } from '../auth/use-auth.ts';
 import { useCashStatus } from '../cash/use-cash.ts';
 import { PieceImage } from '../catalog/photos/piece-image.tsx';
 import { lookupVariant, searchCatalog } from '../catalog/use-products.ts';
+import { PackagingPicker } from '../packaging/packaging-picker.tsx';
+import {
+  applyPackagingAvailable,
+  packagingInput,
+  selectedPackaging,
+  sentPackaging,
+  type PackagingSelection,
+} from '../packaging/packaging-selection.ts';
+import { usePackagingItems } from '../packaging/use-packaging.ts';
 import {
   EMPTY_PAYMENTS,
   addPiece,
@@ -44,7 +53,7 @@ import {
 import { CartTable } from './cart-table.tsx';
 import { summarizePayments, type PaymentSummary } from './payments.ts';
 import { PaymentFields } from './payment-fields.tsx';
-import { ReviewLines, ReviewStep } from './review-step.tsx';
+import { ReviewLines, ReviewPackaging, ReviewStep } from './review-step.tsx';
 import { ScanInput } from './scan-input.tsx';
 import { useCreateSale, usePaymentMethods } from './use-sales.ts';
 
@@ -97,6 +106,7 @@ export function PosPage() {
   const canOpenCash = useHasPermission(PERMISSIONS.CASH_OPEN);
   const cash = useCashStatus();
   const methods = usePaymentMethods();
+  const packagingItems = usePackagingItems();
   const createSale = useCreateSale();
   const [draft, setDraft] = useState<PosDraft>(() => loadPosDraft());
   const [step, setStep] = useState<Step>(() => (draft.attempt?.uncertain ? 'uncertain' : 'cart'));
@@ -134,9 +144,18 @@ export function PosPage() {
   );
   const cashOpen = cash.data?.open === true;
   const activeMethods = methods.data ?? [];
+  const packagingList = packagingItems.data ?? [];
+  // En la revisión (y si el resultado es incierto) se muestra lo que viaja en el cuerpo ya fijado.
+  const chosenPackaging = draft.attempt
+    ? sentPackaging(draft.attempt.body, packagingList)
+    : selectedPackaging(draft.packaging, packagingList);
 
   function updateLines(next: CartLine[]) {
     setDraft((current) => ({ ...current, lines: next }));
+  }
+
+  function updatePackaging(next: PackagingSelection) {
+    setDraft((current) => ({ ...current, packaging: next }));
   }
 
   function addToCart(piece: Piece) {
@@ -201,6 +220,7 @@ export function PosPage() {
       items: saleItemsInput(lines),
       payments: summary.payments,
       expectedTotal: formatMoney(totalCents),
+      packaging: packagingInput(draft.packaging, packagingList),
     });
     setDraft((current) => ({
       ...current,
@@ -269,6 +289,26 @@ export function PosPage() {
       backToCart('No hay stock suficiente de una o más piezas. Corrija el carrito.', marks);
       return;
     }
+    if (error.code === ERROR_CODES.PACKAGING_UNAVAILABLE) {
+      // Otro vendedor usó el último empaque o lo desactivaron: se ajusta la selección y se vuelve
+      // al carrito para confirmar sin ese empaque (decisión del 2026-12-02).
+      const failures = items.flatMap((item) => {
+        const id = text(item.itemId);
+        return id && typeof item.available === 'number'
+          ? [{ itemId: id, available: item.available }]
+          : [];
+      });
+      setDraft((current) => ({
+        ...current,
+        packaging: applyPackagingAvailable(current.packaging, failures),
+        attempt: null,
+      }));
+      void packagingItems.refetch();
+      backToCart(
+        `${error.message} Se ajustaron los empaques marcados: revíselos antes de continuar.`,
+      );
+      return;
+    }
     if (error.code === ERROR_CODES.VARIANT_NOT_SELLABLE) {
       const marks: Record<string, string> = {};
       for (const item of items) {
@@ -301,7 +341,7 @@ export function PosPage() {
     try {
       const created = await createSale.mutateAsync({ body: parsed.data, key: attempt.key });
       setSale(created);
-      setDraft({ lines: [], payments: { ...EMPTY_PAYMENTS }, attempt: null });
+      setDraft({ lines: [], payments: { ...EMPTY_PAYMENTS }, attempt: null, packaging: {} });
       setIssues({});
       setCartAlert('');
       setStep('done');
@@ -411,6 +451,7 @@ export function PosPage() {
             <span>Total</span>
             <span className="tabular-nums">{formatBs(centsToAmount(totalCents))}</span>
           </p>
+          <ReviewPackaging packaging={chosenPackaging} />
         </div>
       </section>
     );
@@ -442,6 +483,7 @@ export function PosPage() {
       {step === 'review' && (
         <ReviewStep
           lines={lines}
+          packaging={chosenPackaging}
           summary={summary}
           pending={createSale.isPending}
           canConfirm={cashOpen}
@@ -532,6 +574,28 @@ export function PosPage() {
                   scanRef.current?.focus();
                 }}
               />
+            )}
+            {lines.length > 0 && (
+              <div className="border-t border-stone-200 pt-4">
+                {packagingItems.isError ? (
+                  <p role="alert" className="text-sm text-red-700">
+                    No se pudieron cargar los empaques: la venta puede registrarse sin ellos.{' '}
+                    <button className="underline" onClick={() => void packagingItems.refetch()}>
+                      Reintentar
+                    </button>
+                  </p>
+                ) : packagingItems.isPending ? (
+                  <p role="status" className="text-sm text-stone-600">
+                    Cargando empaques…
+                  </p>
+                ) : (
+                  <PackagingPicker
+                    items={packagingList}
+                    selection={draft.packaging}
+                    onChange={updatePackaging}
+                  />
+                )}
+              </div>
             )}
           </div>
 

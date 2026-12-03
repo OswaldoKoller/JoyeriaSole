@@ -223,6 +223,8 @@ const posDraftSchema = z.object({
   lines: z.array(cartLineSchema).max(SALE_MAX_ITEMS),
   payments: paymentDraftSchema,
   attempt: attemptSchema.nullable(),
+  /** Empaques marcados (ADR-027): id → unidades. Un borrador anterior sin empaques sigue sirviendo. */
+  packaging: z.record(z.string(), z.number().int().min(1)).default({}),
 });
 
 export type PaymentDraft = z.infer<typeof paymentDraftSchema>;
@@ -237,7 +239,12 @@ export const EMPTY_PAYMENTS: PaymentDraft = {
   transferReference: '',
 };
 
-export const EMPTY_DRAFT: PosDraft = { lines: [], payments: EMPTY_PAYMENTS, attempt: null };
+export const EMPTY_DRAFT: PosDraft = {
+  lines: [],
+  payments: EMPTY_PAYMENTS,
+  attempt: null,
+  packaging: {},
+};
 
 /** Lee el borrador; cualquier fallo (almacenamiento bloqueado, dato corrupto) da uno vacío. */
 export function loadPosDraft(): PosDraft {
@@ -250,7 +257,7 @@ export function loadPosDraft(): PosDraft {
   } catch {
     // Modo privado o datos de sitio bloqueados: el borrador solo vive en memoria.
   }
-  return { ...EMPTY_DRAFT, payments: { ...EMPTY_PAYMENTS } };
+  return { ...EMPTY_DRAFT, payments: { ...EMPTY_PAYMENTS }, packaging: {} };
 }
 
 export function savePosDraft(draft: PosDraft): void {

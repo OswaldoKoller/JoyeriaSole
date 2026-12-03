@@ -203,25 +203,25 @@ consideraron exclusivos `cash:correct` (R-17), `sales-incidents:manage` (R-09) y
 (R-27): la API no los concede a ningún otro rol. Confirmar si la lista es correcta (p. ej. si
 `audit:read` o `users:manage` también deberían quedar bloqueados por pantalla).
 
-| ID    | Decisión                     | Estado        | Lo registrado hoy                                                                                        |
-| ----- | ---------------------------- | ------------- | -------------------------------------------------------------------------------------------------------- |
-| Q-V01 | Mínimo para empezar a vender | 🟢 CONFIRMADA | Venta de mostrador con comprobante interno.                                                              |
-| Q-V02 | Facturación                  | 🟢 CONFIRMADA | La facturación fiscal se realizará mediante un sistema externo.                                          |
-| Q-V03 | Impuestos                    | 🟢 CONFIRMADA | El precio registrado representa el total cobrado; la aplicación no añade impuestos.                      |
-| Q-V04 | Medios de pago y moneda      | 🟢 CONFIRMADA | Efectivo, QR, transferencia y combinaciones; solo en bolivianos.                                         |
-| Q-V05 | Crédito y apartados          | 🟢 CONFIRMADA | Solo ventas pagadas íntegramente al momento; sin créditos ni apartados.                                  |
-| Q-V06 | Descuentos                   | 🟡 PENDIENTE  | Sin respuesta.                                                                                           |
-| Q-V07 | Anulación de ventas          | 🟢 CONFIRMADA | Prohibida por el flujo ordinario. Excepciones: parciales (ver nota).                                     |
-| Q-V08 | Cambios de pieza (P-30)      | 🟢 RESUELTA   | Resuelta el 2026-11-14: no hay devoluciones, solo cambio de pieza ligado a la venta (ADR-026). Ver P-30. |
-| Q-V09 | Caja única                   | 🟢 CONFIRMADA | Una caja lógica única. Las 8 subdecisiones se respondieron el 2026-11-09.                                |
-| Q-V10 | Clientes                     | 🟡 PENDIENTE  | Sin respuesta.                                                                                           |
-| Q-V11 | Stock negativo en ventas     | 🟡 PENDIENTE  | Sin respuesta para ventas; rige P-08 (stock nunca negativo).                                             |
-| Q-V12 | Comprobante y numeración     | 🟡 PARCIAL    | Mecanismo confirmado; faltan formato del correlativo y datos reales del negocio.                         |
-| Q-V13 | Roles y permisos de ventas   | 🟡 PARCIAL    | Se fijó quién abre y cierra caja; falta quién vende y cobra.                                             |
-| Q-V14 | Ventas retroactivas          | 🟡 PENDIENTE  | Sin respuesta.                                                                                           |
-| Q-V15 | Reportes de ventas           | 🟡 PENDIENTE  | Diferida el 2026-11-09: E5 de Ventas queda para después.                                                 |
-| Q-V16 | Venta bajo costo             | 🟡 PENDIENTE  | Depende de Q-V06; sin objeto si no hay descuentos.                                                       |
-| Q-V17 | Otros canales de venta       | 🟡 PENDIENTE  | Sin respuesta; Q-V01 acota E1 al mostrador.                                                              |
+| ID    | Decisión                     | Estado        | Lo registrado hoy                                                                                                                        |
+| ----- | ---------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Q-V01 | Mínimo para empezar a vender | 🟢 CONFIRMADA | Venta de mostrador con comprobante interno.                                                                                              |
+| Q-V02 | Facturación                  | 🟢 CONFIRMADA | La facturación fiscal se realizará mediante un sistema externo.                                                                          |
+| Q-V03 | Impuestos                    | 🟢 CONFIRMADA | El precio registrado representa el total cobrado; la aplicación no añade impuestos.                                                      |
+| Q-V04 | Medios de pago y moneda      | 🟢 CONFIRMADA | Efectivo, QR, transferencia y combinaciones; solo en bolivianos.                                                                         |
+| Q-V05 | Crédito y apartados          | 🟢 CONFIRMADA | Solo ventas pagadas íntegramente al momento; sin créditos ni apartados.                                                                  |
+| Q-V06 | Descuentos                   | 🟡 PENDIENTE  | Sin respuesta.                                                                                                                           |
+| Q-V07 | Anulación de ventas          | 🟢 CONFIRMADA | Prohibida por el flujo ordinario. Excepciones: parciales (ver nota).                                                                     |
+| Q-V08 | Cambios de pieza (P-30)      | 🟢 RESUELTA   | Resuelta el 2026-11-14: no hay devoluciones, solo cambio de pieza ligado a la venta (ADR-026). Ver P-30.                                 |
+| Q-V09 | Caja única                   | 🟢 CONFIRMADA | Una caja lógica única. Las 8 subdecisiones se respondieron el 2026-11-09.                                                                |
+| Q-V10 | Clientes                     | 🟡 PENDIENTE  | Sin respuesta.                                                                                                                           |
+| Q-V11 | Stock negativo en ventas     | 🟡 PENDIENTE  | Sin respuesta para ventas; rige P-08 (stock nunca negativo).                                                                             |
+| Q-V12 | Comprobante y numeración     | 🟡 PARCIAL    | Mecanismo confirmado; faltan formato del correlativo y datos reales del negocio.                                                         |
+| Q-V13 | Roles y permisos de ventas   | 🟡 PARCIAL    | Se fijó quién abre y cierra caja; falta quién vende y cobra.                                                                             |
+| Q-V14 | Ventas retroactivas          | 🟡 PENDIENTE  | Sin respuesta.                                                                                                                           |
+| Q-V15 | Reportes de ventas           | 🟡 PARCIAL    | Diferida el 2026-11-09. El 2026-12-02 se implementó el reporte de empaques y ganancia real (ADR-027); el resto de E5 sigue para después. |
+| Q-V16 | Venta bajo costo             | 🟡 PENDIENTE  | Depende de Q-V06; sin objeto si no hay descuentos.                                                                                       |
+| Q-V17 | Otros canales de venta       | 🟡 PENDIENTE  | Sin respuesta; Q-V01 acota E1 al mostrador.                                                                                              |
 
 Notas de la tabla:
 
