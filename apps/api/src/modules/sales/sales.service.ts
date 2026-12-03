@@ -6,23 +6,29 @@ import {
   PERMISSIONS,
   REFERENCE_TYPES,
   saleDetailSchema,
+  type AddSalePackagingInput,
   type CreateSaleInput,
   type PaymentMethod,
   type SaleDetail,
   type SaleListQuery,
+  type SalePackaging,
   type SaleSummary,
 } from '@joyeria/shared';
 import type { FastifyRequest } from 'fastify';
 import type { Prisma } from '../../generated/prisma/client.ts';
-import { IdempotencyKeyReusedError, NotFoundError } from '../../lib/errors.ts';
+import { BusinessRuleError, IdempotencyKeyReusedError, NotFoundError } from '../../lib/errors.ts';
 import { idempotentTransaction, type IdempotencyContext } from '../../lib/idempotency.ts';
 import type { PrismaClient } from '../../lib/prisma.ts';
 import { getAuth } from '../../plugins/auth.ts';
-import { requiredIdempotencyOf } from '../../plugins/idempotency.ts';
+import { idempotencyOf, requiredIdempotencyOf } from '../../plugins/idempotency.ts';
 import { recordAudit } from '../audit/audit.service.ts';
 import { lockOpenCashSession } from '../cash/cash-locks.ts';
 import { applyStockChanges } from '../inventory/stock-ledger.ts';
 import { lockVariantsAndBalances } from '../inventory/stock-locks.ts';
+import {
+  deliverSalePackaging,
+  type AppliedPackagingChange,
+} from '../packaging/packaging-ledger.ts';
 import { planPayments, planSale, type PaymentMethodRow } from './sale-math.ts';
 import { loadVariantSnapshots } from './variant-snapshots.ts';
 
@@ -35,6 +41,46 @@ const saleInclude = {
   _count: { select: { prints: true } },
 } satisfies Prisma.SaleInclude;
 type SaleWithRelations = Prisma.SaleGetPayload<{ include: typeof saleInclude }>;
+
+/** El detalle agrega los empaques entregados (sin costos: las respuestas de ventas no los llevan). */
+const saleDetailInclude = {
+  ...saleInclude,
+  packaging: {
+    select: { itemId: true, itemName: true, quantity: true, type: true },
+    orderBy: { id: 'asc' },
+  },
+} satisfies Prisma.SaleInclude;
+
+/** Empaques de una venta, sumados por empaque y por momento (al confirmar / agregado después). */
+function salePackaging(
+  movements: { itemId: string; itemName: string; quantity: number; type: string }[],
+): SalePackaging[] {
+  const grouped = new Map<string, SalePackaging>();
+  for (const movement of movements) {
+    const addedLater = movement.type === 'SALE_ADDED';
+    const key = `${movement.itemId}:${String(addedLater)}`;
+    const current = grouped.get(key);
+    grouped.set(key, {
+      itemId: movement.itemId,
+      name: current?.name ?? movement.itemName,
+      quantity: (current?.quantity ?? 0) - movement.quantity,
+      addedLater,
+    });
+  }
+  return [...grouped.values()];
+}
+
+/** Resumen auditado de los empaques entregados (con el costo de referencia del momento). */
+function packagingAudit(applied: AppliedPackagingChange[]) {
+  return applied.map((change) => ({
+    itemId: change.itemId,
+    name: change.name,
+    quantity: -change.quantity,
+    unitCost: change.unitCost,
+    balanceAfter: change.balanceAfter,
+    movementId: change.movementId.toString(),
+  }));
+}
 
 const optionalMoney = (value: Prisma.Decimal | null) => (value === null ? null : value.toFixed(2));
 
@@ -54,6 +100,8 @@ export function canReadAllSales(request: FastifyRequest): boolean {
  * Venta de mostrador (E1; ADR-022). Una venta confirmada es INMUTABLE: este servicio solo crea y
  * consulta; no existe edición, borrado ni reversión (DEC-V07). El stock se descuenta SOLO con
  * `applyStockChanges` del módulo de inventario (movimiento SALE). Ninguna respuesta contiene costos.
+ * Los empaques entregados (ADR-027) se registran en su propio libro (`modules/packaging`) y no
+ * tocan la venta; agregar uno olvidado después tampoco la modifica.
  */
 export class SalesService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -170,6 +218,14 @@ export class SalesService {
               reference: payment.reference,
             })),
           });
+          // Empaques (ADR-027): después de la venta (la FK los liga a ella) y con los empaques
+          // bloqueados al final del orden global. No cambian el total, los pagos ni la caja.
+          const packaging = await deliverSalePackaging(tx, {
+            items: input.packaging,
+            saleId,
+            type: 'SALE',
+            userId: user.id,
+          });
           await recordAudit(
             tx,
             {
@@ -198,6 +254,7 @@ export class SalesService {
                   changeGiven:
                     payment.changeCents === null ? null : formatMoney(payment.changeCents),
                 })),
+                packaging: packagingAudit(packaging),
               },
             },
             request,
@@ -266,8 +323,71 @@ export class SalesService {
     }
   }
 
+  /**
+   * Agrega a una venta YA REGISTRADA un empaque que se olvidó marcar (ADR-027). No modifica la
+   * venta: ni líneas, ni total, ni pagos, ni comprobante (DEC-V07); solo registra la salida del
+   * stock de empaques ligada a la venta, con auditoría. Quien tiene `packaging:manage` puede
+   * hacerlo en cualquier venta y en cualquier momento; el vendedor, solo en sus ventas y mientras
+   * la caja de la venta siga abierta (decisión del 2026-12-02).
+   */
+  async addPackaging(
+    id: string,
+    input: AddSalePackagingInput,
+    request: FastifyRequest,
+  ): Promise<SaleDetail> {
+    const { user } = getAuth(request);
+    const manager = user.permissions.includes(PERMISSIONS.PACKAGING_MANAGE);
+    return idempotentTransaction(
+      this.prisma,
+      { context: idempotencyOf(request), responseSchema: saleDetailSchema },
+      async (tx) => {
+        const sale = await tx.sale.findUnique({
+          where: { id },
+          select: { number: true, sellerId: true, cashSessionId: true },
+        });
+        // Una venta ajena (sin `packaging:manage`) responde 404, igual que el detalle (D-02).
+        if (!sale || (!manager && sale.sellerId !== user.id)) {
+          throw new NotFoundError('Venta no encontrada');
+        }
+        if (!manager) {
+          // Mismo orden de bloqueo que la venta: primero la caja (compartido), luego los empaques.
+          const [session] = await tx.$queryRaw<{ status: string }[]>`
+            SELECT status::text AS status FROM cash_sessions
+            WHERE id = ${sale.cashSessionId}::uuid FOR SHARE`;
+          if (session?.status !== 'OPEN') {
+            throw new BusinessRuleError(
+              'La caja de esta venta ya se cerró: pida al Administrador o al Responsable de inventario que registre el empaque.',
+            );
+          }
+        }
+        const applied = await deliverSalePackaging(tx, {
+          items: input.items,
+          saleId: id,
+          type: 'SALE_ADDED',
+          userId: user.id,
+          note: input.note ?? null,
+        });
+        await recordAudit(
+          tx,
+          {
+            action: 'sale.packaging_added',
+            entityType: 'Sale',
+            entityId: id,
+            after: {
+              number: sale.number,
+              packaging: packagingAudit(applied),
+              note: input.note ?? null,
+            },
+          },
+          request,
+        );
+        return this.loadDetail(tx, id);
+      },
+    );
+  }
+
   async loadDetail(db: Db, id: string): Promise<SaleDetail> {
-    const sale = await db.sale.findUnique({ where: { id }, include: saleInclude });
+    const sale = await db.sale.findUnique({ where: { id }, include: saleDetailInclude });
     if (!sale) throw new NotFoundError('Venta no encontrada');
     const payments = [...sale.payments].sort((a, b) => a.method.sortOrder - b.method.sortOrder);
     const change = payments.reduce(
@@ -303,6 +423,7 @@ export class SalesService {
       ),
       changeGiven: formatMoney(change),
       receiptPrints: sale._count.prints,
+      packaging: salePackaging(sale.packaging),
     };
   }
 
