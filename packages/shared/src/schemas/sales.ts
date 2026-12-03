@@ -14,6 +14,7 @@ import {
   pageQueryShape,
   positiveMoneyInputSchema,
 } from './money.ts';
+import { salePackagingListSchema, salePackagingSchema } from './packaging.ts';
 
 /**
  * Venta de mostrador (E1, plan 11 §4.5; ADR-022). Esquemas ESTRICTOS. Ninguna respuesta de ventas
@@ -105,6 +106,11 @@ export const createSaleSchema = z
       ),
     /** Total que vio el vendedor en la revisión previa. */
     expectedTotal: positiveMoneyInputSchema,
+    /**
+     * Empaques entregados (ADR-027): NO se cobran, no cambian el total ni el comprobante; solo
+     * descuentan el stock de empaques. Opcional: sin la lista, la venta no entrega empaques.
+     */
+    packaging: salePackagingListSchema.default([]),
   })
   .superRefine((value, ctx) => {
     checkPaymentFields(value.payments, ctx);
@@ -173,6 +179,11 @@ export const saleDetailSchema = saleSummarySchema.extend({
   changeGiven: moneyOutputSchema,
   /** Impresiones registradas del comprobante (la primera es el original). */
   receiptPrints: z.number().int(),
+  /**
+   * Empaques entregados, sin costos (ADR-027). `default([])`: las respuestas guardadas por la
+   * idempotencia antes de esta versión no lo traen y deben poder repetirse igual.
+   */
+  packaging: z.array(salePackagingSchema).default([]),
 });
 
 export const businessInfoSchema = z.strictObject({
