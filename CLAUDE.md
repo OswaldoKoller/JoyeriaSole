@@ -21,7 +21,11 @@ transferencia), facturación fiscal en un sistema externo, **no se anulan las ve
 (DEC-V07)**, caja única con apertura, cierre y arqueo (DEC-V09) y comprobante interno imprimible
 (DEC-V12). **Cambio de pieza (ADR-026, 2026-11-14):** la tienda no hace devoluciones, solo cambios de
 pieza ligados a la venta, por una pieza de igual o mayor precio (la diferencia se cobra en la caja
-abierta); la venta original no se modifica. Los valores marcados «POR DEFECTO — PENDIENTE DE CONFIRMACIÓN» en el plan no son reglas:
+abierta); la venta original no se modifica. **Empaques (ADR-027, 2026-12-02):** las bolsas y cajas que se regalan se marcan en la venta, no se
+cobran ni cambian la venta (total, pagos, caja, comprobante) y tienen su propio libro
+(`modules/packaging`, único que escribe `packaging_movements`); agregar uno olvidado tampoco modifica
+la venta. Reporte de ganancia real = venta − costo de joyas − empaques (Administrador y Responsable).
+Los valores marcados «POR DEFECTO — PENDIENTE DE CONFIRMACIÓN» en el plan no son reglas:
 deben quedar configurables o fáciles de cambiar.
 
 **Principio:** primero se define el negocio y la arquitectura; después se implementa.
@@ -183,7 +187,8 @@ permisos · 005 categorías en árbol · 006 atributos · 007 libro de movimient
 importación · 017 ajustes con solicitud y aprobación · 018 aprobación e historial de precios ·
 019 cambios de pieza · 020 fotos de producto · 021 conteo a ciegas con segundo recuento.
 022 venta de mostrador inmutable · 023 caja única, arqueo y correcciones · 024 comprobante interno
-(aceptados con la autorización del 2026-11-10) · 026 cambio de pieza de una venta (2026-11-14). Otros números de ADR citados en `docs/informe-tecnico/`
+(aceptados con la autorización del 2026-11-10) · 026 cambio de pieza de una venta (2026-11-14) ·
+027 empaques entregados con la venta y ganancia real (2026-12-02). Otros números de ADR citados en `docs/informe-tecnico/`
 o `docs/propuestas/` (p. ej. 025 anulaciones) son propuestas no emitidas; ver `docs/decisions/README.md`.
 
 ## Agentes y skills
