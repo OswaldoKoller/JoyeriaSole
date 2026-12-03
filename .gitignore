@@ -49,3 +49,7 @@ Thumbs.db
 
 # Estado del despliegue local (PID y registro de la API)
 .local-deploy/
+
+# Catálogos PDF originales y recortes de la extracción (unos 240 MB; los datos extraídos se versionan
+# en docs/business/catalogo-2026). Ver docs/deployment/CARGA-CATALOGO.md.
+docs/pdf/
